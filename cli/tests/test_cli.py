@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["BIRDLISTENER_NONINTERACTIVE"] = "1"
 
-from birdlistener import cloudinit, geocode, prompts, site  # noqa: E402
+from birdlistener import cloudinit, doctor, geocode, prompts, site  # noqa: E402
 
 
 def plan(node="wall") -> cloudinit.NodePlan:
@@ -96,6 +96,28 @@ class Site(unittest.TestCase):
             self.assertEqual(again["mqtt_pass"], "secret")
             self.assertEqual(site.redacted(again)["mqtt_pass"], "<set>")
             self.assertEqual(site.redacted(again)["wifi_ssid"], "net")
+
+
+class Doctor(unittest.TestCase):
+    def reach_with(self, ssh_host, resolvable):
+        from unittest import mock
+
+        def fake_getaddrinfo(name, port):
+            if name not in resolvable:
+                raise doctor.socket.gaierror(name)
+            return []
+        with mock.patch.object(doctor, "ssh_hostname", return_value=ssh_host), \
+                mock.patch.object(doctor.socket, "getaddrinfo", side_effect=fake_getaddrinfo):
+            return doctor.reach("birdwall")
+
+    def test_ssh_config_ip_used_without_mdns(self):
+        self.assertIsNone(self.reach_with("192.168.4.108", {"192.168.4.108"}))
+
+    def test_mdns_used_when_ssh_config_has_none(self):
+        self.assertIsNone(self.reach_with(None, {"birdwall.local"}))
+
+    def test_nothing_resolves(self):
+        self.assertIn("not found on the network", self.reach_with("birdwall", set()))
 
 
 class Parser(unittest.TestCase):

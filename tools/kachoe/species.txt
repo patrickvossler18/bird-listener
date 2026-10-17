@@ -1,4 +1,5 @@
 Accipiter cooperii|Cooper's Hawk
+Accipiter gentilis|Eurasian Goshawk
 Accipiter striatus|Sharp-shinned Hawk
 Actitis macularius|Spotted Sandpiper
 Aechmophorus clarkii|Clark's Grebe
@@ -12,17 +13,23 @@ Amphispiza bilineata|Black-throated Sparrow
 Anas acuta|Northern Pintail
 Anas crecca|Green-winged Teal
 Anas platyrhynchos|Mallard
+Anser albifrons|Greater White-fronted Goose
+Anthus rubescens|American Pipit
 Antigone canadensis|Sandhill Crane
 Aphelocoma californica|California Scrub-Jay
 Aquila chrysaetos|Golden Eagle
 Archilochus alexandri|Black-chinned Hummingbird
 Ardea alba|Great Egret
 Ardea herodias|Great Blue Heron
+Ardenna bulleri|Buller's Shearwater
 Ardenna creatopus|Pink-footed Shearwater
 Ardenna grisea|Sooty Shearwater
+Arenaria interpres|Ruddy Turnstone
 Arenaria melanocephala|Black Turnstone
 Artemisiospiza belli|Bell's Sparrow
+Asio flammeus|Short-eared Owl
 Aythya americana|Redhead
+Aythya collaris|Ring-necked Duck
 Baeolophus inornatus|Oak Titmouse
 Bombycilla cedrorum|Cedar Waxwing
 Branta canadensis|Canada Goose
@@ -30,12 +37,16 @@ Bubo virginianus|Great Horned Owl
 Bubulcus ibis|Western Cattle-Egret
 Buteo jamaicensis|Red-tailed Hawk
 Buteo lineatus|Red-shouldered Hawk
+Buteo regalis|Ferruginous Hawk
 Buteo swainsoni|Swainson's Hawk
 Butorides virescens|Green Heron
 Calidris alba|Sanderling
 Calidris alpina|Dunlin
+Calidris bairdii|Baird's Sandpiper
 Calidris mauri|Western Sandpiper
+Calidris melanotos|Pectoral Sandpiper
 Calidris minutilla|Least Sandpiper
+Calidris virgata|Surfbird
 Callipepla californica|California Quail
 Calypte anna|Anna's Hummingbird
 Calypte costae|Costa's Hummingbird
@@ -79,6 +90,7 @@ Empidonax traillii|Willow Flycatcher
 Empidonax wrightii|Gray Flycatcher
 Eremophila alpestris|Horned Lark
 Euphagus cyanocephalus|Brewer's Blackbird
+Falco columbarius|Merlin
 Falco mexicanus|Prairie Falcon
 Falco peregrinus|Peregrine Falcon
 Falco sparverius|American Kestrel
@@ -107,8 +119,10 @@ Ixoreus naevius|Varied Thrush
 Junco hyemalis|Dark-eyed Junco
 Lanius ludovicianus|Loggerhead Shrike
 Larus argentatus|European Herring Gull
+Larus brachyrhynchus|Short-billed Gull
 Larus californicus|California Gull
 Larus delawarensis|Ring-billed Gull
+Larus glaucescens|Glaucous-winged Gull
 Larus heermanni|Heermann's Gull
 Larus occidentalis|Western Gull
 Leiothlypis celata|Orange-crowned Warbler
@@ -153,6 +167,7 @@ Phalaropus lobatus|Red-necked Phalarope
 Phalaropus tricolor|Wilson's Phalarope
 Phasianus colchicus|Ring-necked Pheasant
 Pheucticus melanocephalus|Black-headed Grosbeak
+Phoebastria immutabilis|Laysan Albatross
 Phoebastria nigripes|Black-footed Albatross
 Pica hudsonia|Black-billed Magpie
 Pica nuttalli|Yellow-billed Magpie
@@ -192,6 +207,7 @@ Sitta carolinensis|White-breasted Nuthatch
 Sitta pygmaea|Pygmy Nuthatch
 Spatula clypeata|Northern Shoveler
 Spatula cyanoptera|Cinnamon Teal
+Spatula discors|Blue-winged Teal
 Sphyrapicus ruber|Red-breasted Sapsucker
 Spinus lawrencei|Lawrence's Goldfinch
 Spinus pinus|Pine Siskin
@@ -216,6 +232,7 @@ Thalasseus elegans|Elegant Tern
 Thryomanes bewickii|Bewick's Wren
 Toxostoma redivivum|California Thrasher
 Tringa flavipes|Lesser Yellowlegs
+Tringa incana|Wandering Tattler
 Tringa melanoleuca|Greater Yellowlegs
 Tringa semipalmata|Willet
 Troglodytes aedon|Northern House Wren
@@ -224,6 +241,7 @@ Turdus migratorius|American Robin
 Tyrannus verticalis|Western Kingbird
 Tyrannus vociferans|Cassin's Kingbird
 Tyto alba|American Barn Owl
+Tyto alba|Barn Owl
 Uria aalge|Common Murre
 Vireo cassinii|Cassin's Vireo
 Vireo gilvus|Warbling Vireo

@@ -24,7 +24,7 @@ from config import CONFIG
 from display_driver import get_driver
 from light_sensor import LightSensor
 from localtime import format_local
-from renderer import compose_birds, compose_collage, to_panel
+from renderer import compose_birds, compose_collage, cutout_for, to_panel
 
 
 def render_frame(birds):
@@ -115,8 +115,11 @@ class Service:
             for e in self.recent.current(now)
         ]
         for b in birds:
+            if CONFIG.art_mode == "collage" and cutout_for(CONFIG.cutouts_dir, b["scientific"], 1):
+                continue   # the collage draws from cutouts; the plate is irrelevant
             if b["plate_path"] is None:
-                print(f"[render] no plate for '{b['scientific']}' -> fallback card")
+                print(f"[render] no art for '{b['scientific']}' -> name card "
+                      f"(run `birdlistener art` to draw it)")
         names = ", ".join(b["common"] or b["scientific"] for b in birds)
         print(f"[render] drawing {len(birds)} bird(s): {names}")
         self.driver.show(to_panel(

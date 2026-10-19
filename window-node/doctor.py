@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "birdnet-go" / "config" / "config.yaml"
 PASSWD = HERE / "mosquitto" / "passwd"
+STALE_HOURS = 24  # a working mic hears something above threshold daily
 
 
 def _run(cmd: list[str], timeout: float = 15) -> tuple[int, str]:
@@ -167,17 +168,63 @@ def check_detections() -> dict:
         return dict(name="detections", ok=True, detail="API up, no detections yet (be patient, or play a bird call)")
     d = data[0]
     when = d.get("timestamp") or f"{d.get('date')} {d.get('time')}"
-    age = ""
+    detail = f"last: {d.get('commonName')} {d.get('confidence')}"
     try:
         ts = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=timezone.utc)
-        mins = int((datetime.now(timezone.utc) - ts).total_seconds() // 60)
-        age = f" ({mins} min ago)"
     except ValueError:
-        pass
-    return dict(name="detections", ok=True,
-                detail=f"last: {d.get('commonName')} {d.get('confidence')}{age}")
+        return dict(name="detections", ok=True, detail=detail)
+    mins = int((datetime.now(timezone.utc) - ts).total_seconds() // 60)
+    detail += f" ({_ago(mins)})"
+    # A USB mic can hang (kernel: usb_set_interface failed (-110)) while it
+    # still shows in /proc/asound and the container stays healthy; the only
+    # symptom is silence.
+    if mins > STALE_HOURS * 60:
+        return dict(name="detections", ok=False,
+                    detail=f"{detail}; nothing for >{STALE_HOURS}h, mic may be hung: "
+                           "`journalctl -k | grep usb`, replug it, docker compose restart birdnet-go")
+    return dict(name="detections", ok=True, detail=detail)
+
+
+def check_audio(seconds: float = 6) -> dict:
+    """Sample BirdNET-Go's live level meter. The mic can be present and the
+    container healthy while capture never started (e.g. the device was busy
+    when the container was recreated); then there are no levels, or only 0s."""
+    levels: list[int] = []
+    deadline = time.monotonic() + seconds
+    try:
+        with urllib.request.urlopen("http://localhost:8080/api/v2/streams/audio-level", timeout=4) as r:
+            while time.monotonic() < deadline:
+                line = r.readline()
+                if not line:
+                    break
+                if not line.startswith(b"data:"):
+                    continue
+                try:
+                    msg = json.loads(line[5:])
+                except ValueError:
+                    continue
+                for src in (msg.get("levels") or {}).values():
+                    levels.append(int(src.get("level") or 0))
+    except TimeoutError:
+        pass  # a stream with no events stalls the read; judged below
+    except Exception as e:  # noqa: BLE001
+        return dict(name="audio", ok=False, detail=f"level stream unavailable ({e})")
+    fix = "docker compose restart birdnet-go (replug the mic if that doesn't help)"
+    if not levels:
+        return dict(name="audio", ok=False, detail=f"BirdNET-Go reports no audio source; {fix}")
+    if max(levels) == 0:
+        return dict(name="audio", ok=False, detail=f"mic is silent (level 0 for {seconds:.0f}s); {fix}")
+    return dict(name="audio", ok=True, detail=f"capturing, level {min(levels)}-{max(levels)}")
+
+
+def _ago(mins: int) -> str:
+    if mins < 120:
+        return f"{mins} min ago"
+    if mins < 48 * 60:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
 
 
 def check_disk() -> dict:
@@ -191,7 +238,7 @@ def main() -> int:
     args = ap.parse_args()
     docker = _docker()
     checks = [check_docker(docker), check_containers(docker), check_mic(), check_config(),
-              check_mqtt(docker), check_detections(), check_disk()]
+              check_mqtt(docker), check_audio(), check_detections(), check_disk()]
     ok = all(c["ok"] for c in checks)
     report = dict(node="window", host=socket.gethostname(), ok=ok, checks=checks)
     if args.json:

@@ -51,18 +51,24 @@ class Config:
     min_refresh_seconds: float = _env_float("BL_MIN_REFRESH_SECONDS", 30.0)
 
     # --- Art mode ---
+    # "panels" (default): a column per bird, when it was heard above the picture
+    # and its name below (panels.py). A lone bird shares the frame with another
+    # bird that's common in `place`.
     # "collage": nest transparent kachō-e cutouts (wall-node/cutouts/) into an
     # organic cluster. "plates": the legacy Audubon-plate row/full-bleed render.
     # Collage auto-falls-back to plates if numpy is missing or no bird has a
     # cutout, so this is safe to leave on.
-    art_mode: str = os.environ.get("BL_ART_MODE", "collage")
+    art_mode: str = os.environ.get("BL_ART_MODE", "panels")
+    # Town named in "Here's another common bird in ..."; blank = "around here".
+    place: str = os.environ.get("BL_PLACE", "").strip()
 
     # --- Collage packing (only used when art_mode == "collage") ---
     # Show a small bird-name strip along the bottom of the collage. On by
     # default; BL_COLLAGE_NAMES=0 for a pure label-free collage. Text size
     # follows BL_CAPTION_SCALE.
     collage_names: bool = os.environ.get("BL_COLLAGE_NAMES", "1") != "0"
-    # Fraction of a flight pose vs the default perched pose, per species.
+    # Fraction of a flight pose vs the default perched pose, per species
+    # (also used by the panels).
     fly_prob: float = _env_float("BL_FLY_PROB", 0.12)
     # Soft area budget the cluster fills, as a fraction of the panel area.
     collage_budget_frac: float = _env_float("BL_COLLAGE_BUDGET", 0.5)

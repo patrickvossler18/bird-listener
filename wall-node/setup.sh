@@ -38,6 +38,7 @@ MQTT_USER="${BL_MQTT_USER:-birds}"
 MQTT_PASS="${BL_MQTT_PASS:-}"
 ROTATE="${BL_ROTATE:-180}"
 TIMEZONE="${BL_TIMEZONE:-}"
+PLACE="${BL_PLACE:-}"
 
 echo "==> bird-listener wall-node bootstrap"
 echo "    repo:      $REPO_ROOT"
@@ -99,6 +100,7 @@ else
       -e "s|^BL_MQTT_PASS=.*|BL_MQTT_PASS=$MQTT_PASS|" \
       -e "s|^BL_ROTATE=.*|BL_ROTATE=$ROTATE|" \
       -e "s|^BL_TIMEZONE=.*|BL_TIMEZONE=$TIMEZONE|" \
+      -e "s|^BL_PLACE=.*|BL_PLACE=$PLACE|" \
       "$WALL_DIR/.env.example" > "$WALL_DIR/.env"
   chmod 600 "$WALL_DIR/.env"
 fi

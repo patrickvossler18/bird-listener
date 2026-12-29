@@ -69,6 +69,30 @@ class Geocode(unittest.TestCase):
         self.assertIsNone(geocode.parse_coords("95, 200"))
 
 
+class Town(unittest.TestCase):
+    def test_short_name_for_the_frame(self):
+        from birdlistener.flash import town
+        self.assertEqual(town("Oakland, Alameda County, California, United States"), "Oakland")
+        self.assertEqual(town("97201, Portland, Oregon, United States"), "Portland")
+        self.assertEqual(town("45.52, -122.68"), "")
+
+
+class Common(unittest.TestCase):
+    def test_likeliest_species_in_order(self):
+        import json
+        from birdlistener import art
+        with tempfile.TemporaryDirectory() as d:
+            repo = Path(d)
+            (repo / "wall-node" / "cutouts").mkdir(parents=True)
+            src = repo / "range.json"
+            src.write_text(json.dumps({"species": [
+                {"scientificName": f"Genus sp{i}", "commonName": f"Bird {i}"} for i in range(60)]}))
+            art.write_common(src, repo)
+            out = json.loads((repo / "wall-node" / "cutouts" / "common.json").read_text())
+        self.assertEqual(len(out), art.COMMON_COUNT)
+        self.assertEqual(out[0], {"scientific": "Genus sp0", "common": "Bird 0"})
+
+
 class Prompts(unittest.TestCase):
     def test_flag_value_wins(self):
         self.assertEqual(prompts.ask("x", flag="--x", value="v", default="d"), "v")

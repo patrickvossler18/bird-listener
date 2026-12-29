@@ -8,6 +8,7 @@ Or skip generation with a prebuilt regional bundle: --bundle sf-bay-area.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -21,6 +22,7 @@ from .prompts import ask, say, step
 from .sshkeys import rsync_command, ssh
 
 BUNDLE_RELEASE = "art-bundles"
+COMMON_COUNT = 40   # how many of the likeliest species count as common here
 
 
 def find_repo(explicit: str | None) -> Path:
@@ -59,6 +61,17 @@ def fetch_range(window_host: str, repo: Path) -> Path:
     out.write_text(r.stdout)
     say(f"    at {coords['latitude']}, {coords['longitude']} -> {out}")
     return out
+
+
+def write_common(range_json: Path, repo: Path) -> None:
+    """Tell the wall node which birds are common here, for the "Here's another
+    common bird" panel. BirdNET-Go lists species likeliest first."""
+    data = json.loads(range_json.read_text())
+    species = data["species"] if isinstance(data, dict) else data
+    common = [dict(scientific=s["scientificName"], common=s["commonName"])
+              for s in species[:COMMON_COUNT]]
+    out = repo / "wall-node" / "cutouts" / "common.json"
+    out.write_text(json.dumps(common, indent=1, ensure_ascii=False) + "\n")
 
 
 def sync_to_wall(wall_host: str, repo: Path, *, dry_run: bool) -> None:
@@ -149,6 +162,7 @@ def run(args) -> int:
             return rc
         if args.dry_run:
             return 0
+        write_common(range_json, repo)
 
     if args.no_sync:
         return 0

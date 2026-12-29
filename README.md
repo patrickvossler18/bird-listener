@@ -2,8 +2,9 @@
 
 A microphone by the window listens for birds around the clock. When one is
 identified, a framed e-ink print on the wall changes to a kachō-e
-style illustration of that bird, or a small collage of the birds heard in the
-last quarter hour.
+style illustration of that bird with its name underneath, next to any others
+heard in the last quarter hour. On its own, it's joined by another bird that's
+common where you live.
 
 The project needs two Raspberry Pis on your home WiFi, talking over MQTT:
 
@@ -74,7 +75,8 @@ don't have it. Then:
    downloads the illustrations AvianVisitors already has for them (most of
    them, in North America), draws the rest with Gemini if you give it an API
    key (a few dollars; [get a key here](https://aistudio.google.com/apikey)),
-   cuts them out, and puts them on the wall node. This step runs on your
+   cuts them out, and puts them on the wall node along with a list of the
+   birds that are common near you. This step runs on your
    computer because the cutout model is too heavy for the Pi.
 
    ```bash
@@ -114,6 +116,8 @@ bird-listener/
 (see `node.env.example`), written by `flash` through cloud-init. The wall
 node's runtime tunables are in `wall-node/.env` (see `.env.example`), created
 from it on first install and never overwritten afterwards, so hand edits stick.
+`BL_ART_MODE` there picks the layout: `panels` (default), `collage`, or
+`plates`.
 
 **On first boot** cloud-init sets hostname, user, SSH key and WiFi, writes
 node.env, clones this repo and runs `install.sh`, which runs the node's
@@ -142,6 +146,9 @@ password (then `birdlistener update` will prompt).
   credit AvianVisitors. See `tools/kachoe/LICENSE`.
 - [BirdNET-Go](https://github.com/tphakala/birdnet-go) does the listening,
   built on Cornell's BirdNET.
+- The panels are lettered in Open Sans Bold (`wall-node/fonts/panel.ttf`),
+  © 2010–2011 Google, under the
+  [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).
 - The Edo-period style prints by Ohara Koson and Yoshida Hiroshi are public
   domain.
 - The rest of this repository (display service, node setup, the laptop CLI)

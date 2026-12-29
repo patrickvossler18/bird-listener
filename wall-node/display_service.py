@@ -2,9 +2,10 @@
 """Wall-node display service.
 
 Subscribes to BirdNET-Go detections over MQTT and refreshes the framed e-ink
-panel with the matching Audubon plate(s). Birds heard within a rolling window
-are shown together as a collage (up to BL_MAX_BIRDS). A BH1750 light sensor
-blanks the display when the room is dark.
+panel with the birds heard within a rolling window (up to BL_MAX_BIRDS), side by
+side. When none has been heard for a while, the last one stays up and the caption
+says how long it's been. A BH1750 light sensor blanks the display when the room
+is dark.
 
 Usage:
   python display_service.py                       # run the MQTT service loop
@@ -20,6 +21,7 @@ import threading
 import time
 from pathlib import Path
 
+import panels
 from config import CONFIG
 from display_driver import get_driver
 from light_sensor import LightSensor
@@ -28,8 +30,16 @@ from renderer import compose_birds, compose_collage, cutout_for, to_panel
 
 
 def render_frame(birds):
-    """Build the RGB frame for these birds: the kachō-e cutout collage when
-    enabled (falling back to the Audubon-plate render if it can't), else plates."""
+    """Build the RGB frame for these birds in the configured art mode. The
+    collage falls back to the Audubon-plate render if it can't be drawn."""
+    if CONFIG.art_mode == "panels":
+        if len(birds) == 1:
+            other = panels.pick_common(CONFIG.cutouts_dir, {birds[0]["scientific"].lower()})
+            if other:
+                birds = [*birds, {**other, "caption": panels.common_caption(CONFIG.place)}]
+        return panels.compose_panels(
+            CONFIG.panel_width, CONFIG.panel_height, birds, CONFIG.cutouts_dir,
+            CONFIG.fonts_dir, fly_prob=CONFIG.fly_prob)
     if CONFIG.art_mode == "collage":
         frame = compose_collage(
             CONFIG.panel_width, CONFIG.panel_height, birds, CONFIG.cutouts_dir,
@@ -77,9 +87,19 @@ class RecentBirds:
         self._by_species: dict[str, dict] = {}  # scientific(lower) -> entry
 
     def add(self, *, scientific, common, when, now) -> None:
+        # A visit starts when a bird is first heard and lasts while it keeps
+        # being heard within the window.
+        old = self._by_species.get(scientific.lower())
+        same_visit = old is not None and (now - old["ts"]) <= self.window
         self._by_species[scientific.lower()] = {
             "scientific": scientific, "common": common, "when": when, "ts": now,
+            "since": old["since"] if same_visit else when,
+            "since_ts": old["since_ts"] if same_visit else now,
         }
+
+    def last(self) -> dict | None:
+        """The bird heard most recently, however long ago."""
+        return max(self._by_species.values(), key=lambda e: e["ts"], default=None)
 
     def current(self, now) -> list[dict]:
         live = [e for e in self._by_species.values() if (now - e["ts"]) <= self.window]
@@ -90,6 +110,31 @@ class RecentBirds:
         return tuple(e["scientific"].lower() for e in self.current(now))
 
 
+class PanelBirds(RecentBirds):
+    """The birds for the panels layout, each with its caption. Left to right in
+    the order their visits started, so a bird that keeps singing stays put
+    instead of swapping places (a slow full refresh) every time it's heard."""
+
+    def current(self, now) -> list[dict]:
+        live = sorted(super().current(now), key=lambda e: e["since_ts"])
+        if live:
+            return [{**e, "caption": panels.heard_caption(e["since"])} for e in live]
+        last = self.last()
+        if last is None:
+            return []
+        step = panels.quiet_step(now - last["ts"], self.window)
+        return [{**last, "quiet": step, "caption": panels.quiet_caption(step)}]
+
+    def signature(self, now) -> tuple:
+        return tuple((e["scientific"].lower(), e.get("quiet")) for e in self.current(now))
+
+    def quiet_since_render(self, now, rendered: tuple) -> bool:
+        """True when it has just gone quiet, or been quiet for a step longer.
+        A bird leaving while others stay isn't worth a refresh by itself."""
+        birds = self.current(now)
+        return bool(birds) and "quiet" in birds[0] and self.signature(now) != rendered
+
+
 class Service:
     def __init__(self):
         self.species_map = load_species_map(CONFIG.species_map_path)
@@ -98,7 +143,8 @@ class Service:
             LightSensor(CONFIG.lux_off, CONFIG.lux_on, force_mock=CONFIG.force_mock_light)
             if CONFIG.light_gate else None
         )
-        self.recent = RecentBirds(CONFIG.multi_window_seconds, CONFIG.max_birds)
+        recent = PanelBirds if CONFIG.art_mode == "panels" else RecentBirds
+        self.recent = recent(CONFIG.multi_window_seconds, CONFIG.max_birds)
         self._lock = threading.Lock()
         self._display_on = True
         self._pending = False          # display set changed since last render
@@ -115,7 +161,7 @@ class Service:
             for e in self.recent.current(now)
         ]
         for b in birds:
-            if CONFIG.art_mode == "collage" and cutout_for(CONFIG.cutouts_dir, b["scientific"], 1):
+            if CONFIG.art_mode != "plates" and cutout_for(CONFIG.cutouts_dir, b["scientific"], 1):
                 continue   # the collage draws from cutouts; the plate is irrelevant
             if b["plate_path"] is None:
                 print(f"[render] no art for '{b['scientific']}' -> name card "
@@ -185,6 +231,9 @@ class Service:
                         print("[light] room dark -> display off")
                         self.driver.clear()
                         self._rendered_sig = ()  # force redraw when lit again
+                if isinstance(self.recent, PanelBirds):
+                    self._pending = self._pending or self.recent.quiet_since_render(
+                        now, self._rendered_sig)
                 self._try_render(now)
             time.sleep(CONFIG.light_poll_seconds)
 
@@ -244,6 +293,7 @@ def main(argv: list[str]) -> int:
             sci, _, common = arg.partition("|")
             sci = sci.strip()
             birds.append({"scientific": sci, "common": common.strip(), "when": None,
+                          "caption": panels.heard_caption(None),
                           "plate_path": resolve_plate(species_map, sci)})
         driver.show(to_panel(
             render_frame(birds),

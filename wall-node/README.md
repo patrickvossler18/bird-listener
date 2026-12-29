@@ -2,7 +2,7 @@
 
 Runs on the **Raspberry Pi Zero 2 W** inside the Waveshare PhotoPainter.
 Subscribes to BirdNET-Go detections over MQTT and refreshes the 7.3" E6 panel
-with a kachō-e cutout collage of the birds heard recently (or the legacy
+with kachō-e cutouts of the birds heard recently, side by side (or the legacy
 Audubon plate mode).
 
 ## Install
@@ -37,17 +37,32 @@ BL_MQTT_USER=birds
 BL_MQTT_PASS=...                 # same as the window node's
 BL_ROTATE=180                    # panel is mounted upside down in the frame
 BL_MIN_CONFIDENCE=0.65
-BL_MAX_BIRDS=4                   # collage of up to 4 recent birds (1 = single)
+BL_MAX_BIRDS=4                   # up to 4 recent birds at once
 BL_MULTI_WINDOW_SECONDS=900      # birds heard within 15 min are grouped
 BL_MIN_REFRESH_SECONDS=30        # protect the slow panel from rapid redraws
-BL_ART_MODE=collage              # or "plates" for Audubon plates
+BL_ART_MODE=panels               # or "collage", or "plates" for Audubon plates
+BL_PLACE=Seattle                 # "Here's another common bird in Seattle"; blank = "around here"
 BL_LIGHT_GATE=0                  # 1 with a BH1750: blank when the room is dark
 ```
 
+### Panels
+
+Birds heard within `BL_MULTI_WINDOW_SECONDS` get a column each, first heard on
+the left: when it was heard, its cutout from `cutouts/` (built by `birdlistener
+art`), and its common name. A bird that keeps singing keeps its place, so
+repeats don't refresh the panel.
+
+- **One bird** shares the frame with a random bird that's common near you, from
+  `cutouts/common.json`. `birdlistener art` writes that file; until then a lone
+  bird has the frame to itself.
+- **Nobody for a while**: the last bird stays up under "It's been 15+ minutes
+  since the...". The panel redraws at 1, 3 and 12 hours, then once a day.
+- **No cutout yet**: the bird's Audubon plate if `images/` has it, else just the
+  name.
+
 ### Collage
 
-Detections within `BL_MULTI_WINDOW_SECONDS` are grouped. Transparent cutouts
-from `cutouts/` (built by `birdlistener art`) are nested into an organic
+`BL_ART_MODE=collage` nests the cutouts into an organic
 cluster, newest bird largest, with an optional name strip
 (`BL_COLLAGE_NAMES=0` to hide). The panel only refreshes when the *set* of
 recent birds changes, never faster than `BL_MIN_REFRESH_SECONDS`. Species with
@@ -59,7 +74,7 @@ row layout from `images/` (`tools/fetch_plates.py`).
 ```bash
 ./.venv/bin/python display_service.py                       # service loop
 ./.venv/bin/python display_service.py --once "Cardinalis cardinalis"   # one bird
-./.venv/bin/python display_service.py --once "Cardinalis cardinalis" "Cyanocitta cristata"  # collage
+./.venv/bin/python display_service.py --once "Cardinalis cardinalis|Northern Cardinal" "Cyanocitta cristata|Blue Jay"
 ./.venv/bin/python display_service.py --clear               # blank the panel
 ./.venv/bin/python doctor.py                                # health report (--json)
 ```
@@ -75,6 +90,7 @@ Service: `sudo systemctl status bird-display`, `journalctl -u bird-display -f`.
 | File | Purpose |
 |------|---------|
 | `display_service.py` | MQTT subscriber, grouping window, light gate, orchestration |
+| `panels.py`          | The panels layout: captions, name fitting, the common-bird pick |
 | `renderer.py`        | Collage packer + plate compositor, dither to the Spectra-6 palette |
 | `display_driver.py`  | Waveshare `epd7in3e` driver + mock PNG driver |
 | `light_sensor.py`    | BH1750 read with on/off hysteresis (+ mock) |

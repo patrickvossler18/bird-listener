@@ -36,6 +36,8 @@ tools/source_plates/
 tools/kachoe/illustrations/
 tools/kachoe/refs/
 wall-node/cutouts/*.png
+# Which birds are common where you live (written by `birdlistener art`)
+wall-node/cutouts/common.json
 
 # kachō-e pipeline scratch (range list fetched by `birdlistener art`)
 tools/kachoe/range.json

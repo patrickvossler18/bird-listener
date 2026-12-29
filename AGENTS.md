@@ -48,7 +48,8 @@ First boot takes 10-20 minutes. Progress on the Pi:
   `wall-node/config.py` lists every knob and its default.
 - `window-node/birdnet-go/config/config.yaml` on the window node: BirdNET-Go's
   own config. `window-node/configure_birdnet.py` patches the keys we need
-  (coordinates, threshold, MQTT output) from node.env.
+  (coordinates, threshold, MQTT output) from node.env, and points the audio
+  source at the USB mic that `mic.py` finds.
 - Secrets never go in git: `.env` files, `mosquitto/passwd`, `config.yaml`
   are gitignored. `GEMINI_API_KEY` lives in the repo-root `.env` on the
   person's computer.
@@ -82,6 +83,10 @@ before touching the Pi.
   refresh hangs in `ReadBusy()`.
 - The panel is mounted upside down relative to the driver: `BL_ROTATE=180`.
 - Never connect a battery to the PhotoPainter.
+- BirdNET-Go's stock `device: sysdefault` records nothing, and card numbers
+  change on reboot. Use the `usb-id:` form that `window-node/mic.py` builds.
+- node.env is written by root before the login user exists; `install.sh` and
+  `setup.sh` make it group-readable. Keep it that way or first boot stops.
 - `PYTHONUNBUFFERED=1` in the unit, or logs never reach `journalctl`.
 - BirdNET-Go's range list is for the current week; `art` merges each fetch
   into `tools/kachoe/species.txt` so it only grows.

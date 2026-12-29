@@ -208,11 +208,17 @@ class Service:
         client = mqtt.Client()
         if CONFIG.mqtt_username:
             client.username_pw_set(CONFIG.mqtt_username, CONFIG.mqtt_password)
+        def on_connect_fail(client, userdata):
+            # Still booting, no WiFi yet, or its name doesn't resolve.
+            print(f"[mqtt] can't reach {CONFIG.mqtt_host}:{CONFIG.mqtt_port}; will keep trying")
+
         client.on_connect = on_connect
+        client.on_connect_fail = on_connect_fail
         client.on_message = on_message
         print(f"[mqtt] connecting to {CONFIG.mqtt_host}:{CONFIG.mqtt_port}")
-        client.connect(CONFIG.mqtt_host, CONFIG.mqtt_port, keepalive=60)
-        client.loop_forever()
+        client.reconnect_delay_set(min_delay=5, max_delay=60)
+        client.connect_async(CONFIG.mqtt_host, CONFIG.mqtt_port, keepalive=60)
+        client.loop_forever(retry_first_connection=True)
 
 
 def main(argv: list[str]) -> int:

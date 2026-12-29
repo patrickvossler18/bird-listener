@@ -23,6 +23,10 @@ EPAPER_DIR="$HOME/e-Paper"
 NODE_ENV="${BL_NODE_ENV:-/etc/bird-listener/node.env}"
 
 if [ -f "$NODE_ENV" ]; then
+  # cloud-init leaves it root-only (it runs before this user exists).
+  if [ ! -r "$NODE_ENV" ]; then
+    sudo chgrp "$(id -gn)" "$NODE_ENV" && sudo chmod 640 "$NODE_ENV"
+  fi
   # Environment already set in the shell wins over the file.
   while IFS='=' read -r k v; do
     case "$k" in ''|\#*) continue ;; esac

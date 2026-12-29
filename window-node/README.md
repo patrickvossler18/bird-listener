@@ -18,8 +18,9 @@ sudo bash install.sh                                     # clones the repo, runs
 
 `setup.sh` installs Docker, creates the MQTT user from node.env, starts
 BirdNET-Go + Mosquitto, waits for BirdNET-Go to write its config, and patches
-in your coordinates, threshold and the MQTT output
-(`configure_birdnet.py`). Re-run any time; it only changes what differs.
+in your coordinates, threshold, the MQTT output and the USB mic
+(`configure_birdnet.py`). Re-run any time; it only changes what differs. Do
+re-run it if you plug the mic in later or swap it for another one.
 
 ## Check
 
@@ -82,5 +83,7 @@ reverts to report-only. `journalctl -u docker-update.service` shows what it did.
   the simplest path: one cable, no sound card.
 - Low self-noise matters more than sensitivity. Weatherproof the capsule if it
   sits outside (foam windscreen + drip cover); a powered hub helps on long runs.
-- BirdNET-Go's audio source defaults to the system capture device, which is
-  the USB mic when it's the only one.
+- BirdNET-Go's stock audio source, `sysdefault`, matches nothing inside the
+  container, so it records nothing. `setup.sh` sets the USB mic by its USB id
+  (`mic.py`), which survives reboots and port changes; card numbers don't. To
+  choose the mic yourself, set `BL_MIC_DEVICE` in node.env.

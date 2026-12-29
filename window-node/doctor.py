@@ -19,6 +19,8 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import mic
+
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "birdnet-go" / "config" / "config.yaml"
 PASSWD = HERE / "mosquitto" / "passwd"
@@ -77,17 +79,53 @@ def check_containers(docker: list[str]) -> dict:
     return dict(name="containers", ok=True, detail="birdnet-go and mosquitto running")
 
 
+def configured_devices() -> list[str]:
+    """The devices BirdNET-Go is told to record from (realtime.audio.sources)."""
+    try:
+        text = CONFIG.read_text()
+    except OSError:
+        return []
+    block = re.search(r"^    audio:\n((?:\s{8,}.*\n)+)", text, re.M)
+    if not block:
+        return []
+    found = re.findall(r"^\s*(?:-\s+)?device:[ \t]*(.*)$", block.group(1), re.M)
+    return [d.strip().strip("'\"") for d in found]
+
+
 def check_mic() -> dict:
-    cards = Path("/proc/asound/cards")
-    if not cards.exists():
+    """Is a mic plugged in, and is it the one BirdNET-Go is set to open?"""
+    if not Path("/proc/asound/cards").exists():
         return dict(name="mic", ok=True, detail="no ALSA here (laptop dry run)", skipped=True)
-    text = cards.read_text()
-    names = re.findall(r"^\s*\d+\s+\[([^\]]+)\]:\s*(.*)$", text, re.M)
-    capture = [n for n in names if "usb" in (n[0] + n[1]).lower()]
-    if not capture:
+    cards = mic.capture_cards()
+    names = ", ".join(c["name"] for c in cards.values())
+    if not cards:
         return dict(name="mic", ok=False,
-                    detail="no USB audio device; plug the mic in and check `arecord -l`")
-    return dict(name="mic", ok=True, detail=", ".join(n[0].strip() for n in capture))
+                    detail="no mic found; plug it in, check `arecord -l`, then bash window-node/setup.sh")
+    for device in configured_devices():
+        if mic.pick_device(device, cards):
+            return dict(name="mic", ok=False,
+                        detail=f"{names} is plugged in, but BirdNET-Go is set to "
+                               f"'{mic.shown(device)}'; bash window-node/setup.sh points it at the mic")
+    return dict(name="mic", ok=True, detail=names)
+
+
+def check_mdns() -> dict:
+    """The wall node looks for <hostname>.local. After a name conflict avahi
+    answers to <hostname>-2.local instead, and the wall node can't connect."""
+    if not shutil.which("busctl"):
+        return dict(name="mdns", ok=True, detail="no systemd here (laptop dry run)", skipped=True)
+    want = f"{socket.gethostname()}.local"
+    rc, out = _run(["busctl", "call", "org.freedesktop.Avahi", "/",
+                    "org.freedesktop.Avahi.Server", "GetHostNameFqdn"])
+    if rc != 0:
+        return dict(name="mdns", ok=False,
+                    detail=f"avahi isn't running, so {want} won't resolve; sudo systemctl restart avahi-daemon")
+    name = out.partition(" ")[2].strip().strip('"')
+    if name != want:
+        return dict(name="mdns", ok=False,
+                    detail=f"on the network as {name}, not {want}, so the wall node can't find it; "
+                           "sudo systemctl restart avahi-daemon")
+    return dict(name="mdns", ok=True, detail=want)
 
 
 def _yaml_scalar(text: str, section_indent: int, key: str, after: str | None = None) -> str | None:
@@ -237,7 +275,7 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     docker = _docker()
-    checks = [check_docker(docker), check_containers(docker), check_mic(), check_config(),
+    checks = [check_docker(docker), check_containers(docker), check_mic(), check_mdns(), check_config(),
               check_mqtt(docker), check_audio(), check_detections(), check_disk()]
     ok = all(c["ok"] for c in checks)
     report = dict(node="window", host=socket.gethostname(), ok=ok, checks=checks)

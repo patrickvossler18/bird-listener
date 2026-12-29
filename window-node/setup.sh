@@ -21,6 +21,10 @@ NODE_ENV="${BL_NODE_ENV:-/etc/bird-listener/node.env}"
 NEED_RELOGIN=0
 
 if [ -f "$NODE_ENV" ]; then
+  # cloud-init leaves it root-only (it runs before this user exists).
+  if [ ! -r "$NODE_ENV" ]; then
+    sudo chgrp "$(id -gn)" "$NODE_ENV" && sudo chmod 640 "$NODE_ENV"
+  fi
   while IFS='=' read -r k v; do
     case "$k" in ''|\#*) continue ;; esac
     if [ -z "${!k:-}" ]; then export "$k=$v"; fi
@@ -33,6 +37,24 @@ echo "==> bird-listener window-node bootstrap"
 echo "    repo:    $REPO_ROOT"
 echo "    compose: $COMPOSE_DIR"
 echo "    coords:  ${BL_LATITUDE:-unset}, ${BL_LONGITUDE:-unset}"
+
+# 0) mDNS on the real network only --------------------------------------------
+# avahi also announces itself on Docker's bridges. It can hear its own answer
+# there, take it for another machine called $(hostname), and rename this Pi to
+# <name>-2.local, which the wall node never looks up. Do this before Docker
+# creates any bridge. An allow-interfaces line that's already there is kept.
+AVAHI_CONF=/etc/avahi/avahi-daemon.conf
+if [ -f "$AVAHI_CONF" ] && ! grep -qE '^[[:space:]]*allow-interfaces=' "$AVAHI_CONF"; then
+  IFACES="wlan0,eth0"
+  for dev in /sys/class/net/*/device; do   # only physical interfaces have one
+    [ -e "$dev" ] || continue
+    name="$(basename "$(dirname "$dev")")"
+    case ",$IFACES," in *",$name,"*) ;; *) IFACES="$IFACES,$name" ;; esac
+  done
+  echo "==> Limiting mDNS (avahi) to $IFACES"
+  sudo sed -i "s/^\[server\][[:space:]]*\$/&\nallow-interfaces=$IFACES/" "$AVAHI_CONF"
+  sudo systemctl restart avahi-daemon
+fi
 
 # 1) Docker engine -----------------------------------------------------------
 if ! command -v docker >/dev/null 2>&1; then
@@ -93,8 +115,8 @@ $DOCKER compose up -d
 
 # 7) Pre-fill BirdNET-Go's config --------------------------------------------
 # BirdNET-Go writes a complete config.yaml on first start; wait for it, then
-# patch in coordinates, threshold, and the MQTT output. On re-runs this is a
-# no-op unless node.env changed.
+# patch in coordinates, threshold, the MQTT output and the USB mic. On re-runs
+# this is a no-op unless node.env or the mic changed.
 CONFIG="$COMPOSE_DIR/birdnet-go/config/config.yaml"
 for i in $(seq 1 24); do
   [ -s "$CONFIG" ] && break
@@ -130,7 +152,8 @@ $DOCKER compose ps
 cat <<EOT
 
 ==> Stack is up. Next:
-  1. Plug in the USB mic (if not already) and confirm it's seen:  arecord -l
+  1. No USB mic plugged in yet? Plug it in, then run this script again so
+     BirdNET-Go is pointed at it.
   2. Health report:  python3 $COMPOSE_DIR/doctor.py
   3. Watch detections:
        mosquitto_sub -h localhost -t birdnet/detection -v -u $MQTT_USER -P '<password>'

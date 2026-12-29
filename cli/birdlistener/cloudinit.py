@@ -58,6 +58,11 @@ def render_user_data(p: NodePlan) -> str:
     interfaces = ["    serial: false"]
     if p.node == "wall":
         interfaces = ["    spi: true", "    i2c: true", "    serial: false"]
+    groups = USER_GROUPS
+    if p.node == "window":
+        # cloud-init creates groups that don't exist yet, so the first login
+        # already has Docker access; added later, it needs a second login.
+        groups += ",docker"
     packages = ["avahi-daemon", "git", "curl"] + list(p.extra_packages)
 
     bootstrap = (
@@ -85,7 +90,7 @@ def render_user_data(p: NodePlan) -> str:
         '  layout: "us"',
         "users:",
         f"  - name: {q(p.user)}",
-        f"    groups: {USER_GROUPS}",
+        f"    groups: {groups}",
         "    shell: /bin/bash",
         "    lock_passwd: false",
         *pw_lines,

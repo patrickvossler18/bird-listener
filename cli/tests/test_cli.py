@@ -12,7 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["BIRDLISTENER_NONINTERACTIVE"] = "1"
 
-from birdlistener import cloudinit, doctor, geocode, prompts, site  # noqa: E402
+from birdlistener import cloudinit, doctor, geocode, prompts, site, sshkeys  # noqa: E402
 
 
 def plan(node="wall") -> cloudinit.NodePlan:
@@ -37,6 +37,10 @@ class CloudInit(unittest.TestCase):
     def test_window_has_no_spi(self):
         ud = cloudinit.render_user_data(plan("window"))
         self.assertNotIn("spi: true", ud)
+
+    def test_docker_group_from_first_login_on_window_only(self):
+        self.assertIn(",sudo,docker\n", cloudinit.render_user_data(plan("window")))
+        self.assertNotIn("docker", cloudinit.render_user_data(plan("wall")))
 
     def test_network_config_quotes_awkward_strings(self):
         nc = cloudinit.render_network_config(plan())
@@ -118,6 +122,41 @@ class Doctor(unittest.TestCase):
 
     def test_nothing_resolves(self):
         self.assertIn("not found on the network", self.reach_with("birdwall", set()))
+
+
+class Login(unittest.TestCase):
+    """Which user and key ssh/rsync get, with ssh's own config faked."""
+
+    def login(self, host, ssh_user, *, key=True):
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            key_file = Path(d) / "k"
+            if key:
+                key_file.touch()
+            with mock.patch.object(sshkeys, "ssh_config", return_value={"user": ssh_user}), \
+                    mock.patch.object(sshkeys.getpass, "getuser", return_value="maclogin"), \
+                    mock.patch.object(sshkeys, "KEY_FILE", key_file), \
+                    mock.patch.object(sshkeys.site, "load", return_value={"user": "pi"}):
+                target, opts = sshkeys.login(host)
+                return target, opts, str(key_file), sshkeys.rsync_command(host, "a/", "b/")
+
+    def test_name_from_flash_is_left_to_ssh_config(self):
+        target, opts, _, cmd = self.login("birdwall", "pi")
+        self.assertEqual((target, opts), ("birdwall", []))
+        self.assertEqual(cmd, ["rsync", "-az", "a/", "birdwall:b/"])
+
+    def test_bare_ip_gets_the_pi_user_and_key(self):
+        target, opts, key, cmd = self.login("10.0.0.5", "maclogin")
+        self.assertEqual(target, "pi@10.0.0.5")
+        self.assertEqual(opts[-2:], ["-i", key])
+        self.assertEqual(cmd[-1], "pi@10.0.0.5:b/")
+        self.assertIn(key, cmd[cmd.index("-e") + 1])
+
+    def test_explicit_user_wins(self):
+        self.assertEqual(self.login("me@10.0.0.5", "me", key=False)[0], "me@10.0.0.5")
+
+    def test_rsync_flags_work_with_macos_rsync(self):
+        self.assertFalse([a for a in self.login("10.0.0.5", "maclogin")[3] if a.startswith("--info")])
 
 
 class Parser(unittest.TestCase):

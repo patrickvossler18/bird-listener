@@ -11,7 +11,7 @@ from pathlib import Path
 
 from . import site
 from .prompts import say, step
-from .sshkeys import ssh
+from .sshkeys import rsync_command, ssh
 
 EXCLUDES = [".git", "*/.venv", ".venv", "*/out", "__pycache__", "*/data", "tools/kachoe/illustrations",
             "tools/kachoe/refs", "wall-node/cutouts", "wall-node/images", "window-node/mosquitto/passwd",
@@ -30,8 +30,8 @@ def run(args) -> int:
             repo = Path(args.repo or ".").resolve()
             if not (repo / "install.sh").exists():
                 raise SystemExit("error: --rsync needs to run from a bird-listener checkout (or --repo)")
-            cmd = ["rsync", "-az", "--delete"] + [x for e in EXCLUDES for x in ("--exclude", e)]
-            cmd += [f"{repo}/", f"{host}:bird-listener/"]
+            cmd = rsync_command(host, f"{repo}/", "bird-listener/",
+                                ["--delete"] + [x for e in EXCLUDES for x in ("--exclude", e)])
             say("    " + " ".join(cmd))
             subprocess.run(cmd, check=True)
             r = ssh(host, f"bash ~/bird-listener/{node}-node/setup.sh", tty=True, timeout=1800)

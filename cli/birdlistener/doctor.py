@@ -8,7 +8,7 @@ import socket
 import subprocess
 
 from . import site
-from .sshkeys import ssh
+from .sshkeys import ssh, ssh_config
 
 WINDOW_CMD = "python3 ~/bird-listener/window-node/doctor.py --json"
 # The venv python has paho for the auth check; fall back to system python3.
@@ -24,14 +24,7 @@ UNREACHABLE = ("timed out", "No route to host", "Network is unreachable", "Conne
 
 def ssh_hostname(host: str) -> str | None:
     """The address ssh would actually dial for `host` (its ~/.ssh/config HostName)."""
-    try:
-        r = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, timeout=10)
-    except (OSError, subprocess.TimeoutExpired):
-        return None
-    for line in r.stdout.splitlines():
-        if line.startswith("hostname "):
-            return line.split(None, 1)[1].strip()
-    return None
+    return ssh_config(host).get("hostname")
 
 
 def reach(host: str) -> str | None:

@@ -18,7 +18,7 @@ from pathlib import Path
 
 from . import site
 from .prompts import ask, say, step
-from .sshkeys import ssh
+from .sshkeys import rsync_command, ssh
 
 BUNDLE_RELEASE = "art-bundles"
 
@@ -65,7 +65,7 @@ def sync_to_wall(wall_host: str, repo: Path, *, dry_run: bool) -> None:
     src = repo / "wall-node" / "cutouts"
     n = len(list(src.glob("*.png")))
     step(f"Syncing {n} cutout files to {wall_host}")
-    cmd = ["rsync", "-az", f"{src}/", f"{wall_host}:bird-listener/wall-node/cutouts/"]
+    cmd = rsync_command(wall_host, f"{src}/", "bird-listener/wall-node/cutouts/")
     if dry_run:
         say("    " + " ".join(cmd))
         return

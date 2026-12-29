@@ -4,9 +4,13 @@ type. The public half goes onto each Pi through cloud-init at flash time.
 """
 from __future__ import annotations
 
+import getpass
 import os
+import shlex
 import subprocess
 from pathlib import Path
+
+from . import site
 
 # BIRDLISTENER_SSH_DIR lets tests (and the --dry-run docs) keep out of ~/.ssh.
 SSH_DIR = Path(os.environ.get("BIRDLISTENER_SSH_DIR", Path.home() / ".ssh"))
@@ -52,11 +56,46 @@ def write_config(hosts: dict[str, str], user: str, key_file: Path = KEY_FILE) ->
     os.chmod(CONFIG_FILE, 0o600)
 
 
+def ssh_config(host: str) -> dict[str, str]:
+    """What ssh would use for `host` after reading ~/.ssh/config (user, hostname, ...)."""
+    try:
+        r = subprocess.run(["ssh", "-G", host], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    return dict(line.split(None, 1) for line in r.stdout.splitlines() if " " in line)
+
+
+def login(host: str) -> tuple[str, list[str]]:
+    """(ssh target, extra ssh options) for a host name, an IP, or user@host.
+
+    The names `flash` puts in ~/.ssh/config bring their own user and key. An IP
+    address matches no entry there, so ssh would log in as this computer's user
+    with this computer's keys; give it the Pis' user and key instead.
+    """
+    if "@" not in host:
+        if ssh_config(host).get("user", getpass.getuser()) != getpass.getuser():
+            return host, []
+        host = f"{site.load()['user']}@{host}"
+    opts = ["-o", "StrictHostKeyChecking=accept-new"]
+    if KEY_FILE.exists():
+        opts += ["-i", str(KEY_FILE)]
+    return host, opts
+
+
 def ssh(host: str, command: str, *, timeout: float = 60, tty: bool = False,
         check: bool = False) -> subprocess.CompletedProcess:
-    args = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]
+    target, opts = login(host)
+    args = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"] + opts
     if tty:
         args += ["-t"]
-        return subprocess.run(args + [host, command], timeout=timeout, check=check)
-    return subprocess.run(args + [host, command], capture_output=True, text=True,
+        return subprocess.run(args + [target, command], timeout=timeout, check=check)
+    return subprocess.run(args + [target, command], capture_output=True, text=True,
                           timeout=timeout, check=check)
+
+
+def rsync_command(host: str, src: str, dest: str, flags: list[str] | None = None) -> list[str]:
+    """rsync `src` to `dest` on `host`, logging in the way ssh() does. Only flags
+    macOS's built-in rsync knows (no --info)."""
+    target, opts = login(host)
+    shell = ["-e", shlex.join(["ssh"] + opts)] if opts else []
+    return ["rsync", "-az"] + shell + (flags or []) + [src, f"{target}:{dest}"]

@@ -51,6 +51,15 @@ def locale_country() -> str | None:
     return m.group(1) if m else None
 
 
+def town(place: str) -> str:
+    """'Oakland, Alameda County, California, United States' -> 'Oakland'. Skips a
+    leading postcode; '' for coordinates."""
+    for part in place.split(","):
+        if any(c.isalpha() for c in part) and not any(c.isdigit() for c in part):
+            return part.strip()
+    return ""
+
+
 def resolve_location(args, s: dict) -> tuple[float, float, str, str]:
     """Return (lat, lon, place label, country code)."""
     if args.lat is not None and args.lon is not None:
@@ -131,7 +140,7 @@ def run(args) -> int:
         node_env.update(BL_LATITUDE=str(lat), BL_LONGITUDE=str(lon), BL_THRESHOLD=str(s["threshold"]))
     else:
         node_env.update(BL_MQTT_HOST=f"{s['window_host']}.local", BL_ROTATE=str(s["rotate"]),
-                        BL_TIMEZONE=s["timezone"])
+                        BL_TIMEZONE=s["timezone"], BL_PLACE=town(place))
 
     plan = cloudinit.NodePlan(
         node=node, hostname=hostname, user=s["user"], password=s["login_password"],

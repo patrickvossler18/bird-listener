@@ -117,7 +117,7 @@ charge IC on the original build; the Pi and panel survived on USB. Buy the
 
 **Original Pi Zero W (armv6).** Works, with `flash --pi zero-w` for the 32-bit
 image. pip installs are slow (piwheels has prebuilt numpy and Pillow; if it
-compiles anything, wait). Collage packing is slower too; raise
+compiles anything, wait). With `BL_ART_MODE=collage`, packing is slower too; raise
 `BL_COLLAGE_STRIDE` in `.env` if renders take more than a minute.
 
 ## Art pipeline

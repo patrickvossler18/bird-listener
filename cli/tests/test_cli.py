@@ -63,8 +63,8 @@ class CloudInit(unittest.TestCase):
 
 class Geocode(unittest.TestCase):
     def test_parse_coords(self):
-        self.assertEqual(geocode.parse_coords("37.77, -122.42"), (37.77, -122.42))
-        self.assertEqual(geocode.parse_coords("37.7749;-122.4194"), (37.7749, -122.4194))
+        self.assertEqual(geocode.parse_coords("45.52, -122.68"), (45.52, -122.68))
+        self.assertEqual(geocode.parse_coords("45.5152;-122.6784"), (45.5152, -122.6784))
         self.assertIsNone(geocode.parse_coords("Oakland, CA"))
         self.assertIsNone(geocode.parse_coords("95, 200"))
 

@@ -24,6 +24,15 @@ On the Pi: `cat /var/log/bird-listener-firstboot.log`. The usual cause is no
 internet at the time (the clone of this repo failed). Fix the network, then
 `sudo bash /opt/bird-listener-bootstrap/install.sh` to rerun it.
 
+**The log says `node.env: Permission denied`.**
+Fixed in December 2026; older installs stopped here on both Pis, because the
+setup script runs as the login user and couldn't read the root-only file. Run
+`birdlistener update`, which pulls the fix and finishes the install.
+
+**`docker` says permission denied on the socket.**
+Your login is older than your membership of the `docker` group. Log out and
+back in. Cards written by a current `flash` don't have this.
+
 **The repo is private and the clone fails.**
 `install.sh` clones over HTTPS without credentials, so the repository (or
 your fork, via `flash --repo-url`) must be public.
@@ -33,12 +42,27 @@ your fork, via `flash --repo-url`) must be public.
 **No detections after an hour.**
 - Mic seen? On the Pi: `arecord -l` should list a USB capture device. The
   doctor's `mic` line checks the same thing. Try another USB port.
+- Is BirdNET-Go listening to it? Its stock setting, `sysdefault`, matches
+  nothing on a Pi. `setup.sh` replaces it with the USB mic it finds, so if the
+  mic was plugged in later, run `bash ~/bird-listener/window-node/setup.sh`
+  again. The doctor's `mic` line catches the mismatch and `audio` shows
+  whether sound is arriving. With several USB mics, set `BL_MIC_DEVICE` in
+  node.env.
 - Levels: open the dashboard (`ssh -L 8080:localhost:8080 birdpi`, then
   http://localhost:8080). The live spectrogram should react to sound.
 - Threshold: `BL_THRESHOLD` in node.env (default 0.7). Lower it to 0.6 to see
   more, at the cost of some wrong guesses. Apply with `birdlistener update`.
 - Location: doctor's `config` line shows the coordinates BirdNET-Go uses. 0,0
   means the range filter is off and everything sounds like a Wood Duck.
+
+**The wall node can't find `birdpi.local`.**
+The doctor's `mdns` line shows the name the window Pi is using. If it is
+`birdpi-2.local`, avahi thought another machine had the name: on the Pi,
+`sudo systemctl restart avahi-daemon`. `setup.sh` keeps avahi off Docker's
+network interfaces (`allow-interfaces` in `/etc/avahi/avahi-daemon.conf`),
+which is where it can meet its own announcement. If the name keeps changing,
+another device really is called birdpi, or your network doesn't pass mDNS: put
+the window Pi's IP address in `BL_MQTT_HOST` in the wall node's `.env`.
 
 **MQTT says "not authorised".**
 The wall node's password doesn't match the broker's. Both come from

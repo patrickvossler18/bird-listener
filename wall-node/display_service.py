@@ -24,7 +24,7 @@ from config import CONFIG
 from display_driver import get_driver
 from light_sensor import LightSensor
 from localtime import format_local
-from renderer import compose_birds, compose_collage, to_panel
+from renderer import compose_birds, compose_collage, cutout_for, to_panel
 
 
 def render_frame(birds):
@@ -115,8 +115,11 @@ class Service:
             for e in self.recent.current(now)
         ]
         for b in birds:
+            if CONFIG.art_mode == "collage" and cutout_for(CONFIG.cutouts_dir, b["scientific"], 1):
+                continue   # the collage draws from cutouts; the plate is irrelevant
             if b["plate_path"] is None:
-                print(f"[render] no plate for '{b['scientific']}' -> fallback card")
+                print(f"[render] no art for '{b['scientific']}' -> name card "
+                      f"(run `birdlistener art` to draw it)")
         names = ", ".join(b["common"] or b["scientific"] for b in birds)
         print(f"[render] drawing {len(birds)} bird(s): {names}")
         self.driver.show(to_panel(
@@ -205,11 +208,17 @@ class Service:
         client = mqtt.Client()
         if CONFIG.mqtt_username:
             client.username_pw_set(CONFIG.mqtt_username, CONFIG.mqtt_password)
+        def on_connect_fail(client, userdata):
+            # Still booting, no WiFi yet, or its name doesn't resolve.
+            print(f"[mqtt] can't reach {CONFIG.mqtt_host}:{CONFIG.mqtt_port}; will keep trying")
+
         client.on_connect = on_connect
+        client.on_connect_fail = on_connect_fail
         client.on_message = on_message
         print(f"[mqtt] connecting to {CONFIG.mqtt_host}:{CONFIG.mqtt_port}")
-        client.connect(CONFIG.mqtt_host, CONFIG.mqtt_port, keepalive=60)
-        client.loop_forever()
+        client.reconnect_delay_set(min_delay=5, max_delay=60)
+        client.connect_async(CONFIG.mqtt_host, CONFIG.mqtt_port, keepalive=60)
+        client.loop_forever(retry_first_connection=True)
 
 
 def main(argv: list[str]) -> int:

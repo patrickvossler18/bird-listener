@@ -8,7 +8,7 @@ import socket
 import subprocess
 
 from . import site
-from .sshkeys import ssh
+from .sshkeys import ssh, ssh_config
 
 WINDOW_CMD = "python3 ~/bird-listener/window-node/doctor.py --json"
 # The venv python has paho for the auth check; fall back to system python3.
@@ -18,16 +18,26 @@ WALL_CMD = ("if test -x ~/bird-listener/wall-node/.venv/bin/python; then "
             "else python3 ~/bird-listener/wall-node/doctor.py --json; fi")
 
 
+UNREACHABLE = ("timed out", "No route to host", "Network is unreachable", "Connection refused",
+               "Host is down")
+
+
+def ssh_hostname(host: str) -> str | None:
+    """The address ssh would actually dial for `host` (its ~/.ssh/config HostName)."""
+    return ssh_config(host).get("hostname")
+
+
 def reach(host: str) -> str | None:
-    try:
-        socket.getaddrinfo(f"{host}.local" if "." not in host else host, 22)
-    except socket.gaierror:
-        # Also try the bare alias (ssh config may map it to an IP).
+    # Try what ssh will dial first: some networks don't do mDNS, and flash's
+    # ssh config (or a hand-edited one) may point the alias at an IP.
+    candidates = [ssh_hostname(host), f"{host}.local" if "." not in host else host, host]
+    for name in dict.fromkeys(c for c in candidates if c):
         try:
-            socket.getaddrinfo(host, 22)
+            socket.getaddrinfo(name, 22)
+            return None
         except socket.gaierror:
-            return f"{host}: not found on the network (mDNS). Is it powered and on the same WiFi?"
-    return None
+            continue
+    return f"{host}: not found on the network (mDNS). Is it powered and on the same WiFi?"
 
 
 def probe(host: str, cmd: str) -> dict:
@@ -41,6 +51,9 @@ def probe(host: str, cmd: str) -> dict:
     out = r.stdout.strip()
     if "{" not in out:
         hint = r.stderr.strip().splitlines()[-1] if r.stderr.strip() else "no output"
+        if any(s in hint for s in UNREACHABLE):
+            hint = (f"not answering at {ssh_hostname(host) or host} ({hint.rsplit(': ', 1)[-1]}). "
+                    "Is it powered and on the same WiFi? First boot takes 10-20 min.")
         if "Permission denied" in hint:
             hint += " (the key in ~/.ssh/config was not accepted; was this Pi flashed by this computer?)"
         if "No such file" in out + r.stderr or "can't open file" in out + r.stderr:

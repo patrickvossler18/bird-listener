@@ -19,9 +19,12 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import mic
+
 HERE = Path(__file__).resolve().parent
 CONFIG = HERE / "birdnet-go" / "config" / "config.yaml"
 PASSWD = HERE / "mosquitto" / "passwd"
+STALE_HOURS = 24  # a working mic hears something above threshold daily
 
 
 def _run(cmd: list[str], timeout: float = 15) -> tuple[int, str]:
@@ -76,17 +79,53 @@ def check_containers(docker: list[str]) -> dict:
     return dict(name="containers", ok=True, detail="birdnet-go and mosquitto running")
 
 
+def configured_devices() -> list[str]:
+    """The devices BirdNET-Go is told to record from (realtime.audio.sources)."""
+    try:
+        text = CONFIG.read_text()
+    except OSError:
+        return []
+    block = re.search(r"^    audio:\n((?:\s{8,}.*\n)+)", text, re.M)
+    if not block:
+        return []
+    found = re.findall(r"^\s*(?:-\s+)?device:[ \t]*(.*)$", block.group(1), re.M)
+    return [d.strip().strip("'\"") for d in found]
+
+
 def check_mic() -> dict:
-    cards = Path("/proc/asound/cards")
-    if not cards.exists():
+    """Is a mic plugged in, and is it the one BirdNET-Go is set to open?"""
+    if not Path("/proc/asound/cards").exists():
         return dict(name="mic", ok=True, detail="no ALSA here (laptop dry run)", skipped=True)
-    text = cards.read_text()
-    names = re.findall(r"^\s*\d+\s+\[([^\]]+)\]:\s*(.*)$", text, re.M)
-    capture = [n for n in names if "usb" in (n[0] + n[1]).lower()]
-    if not capture:
+    cards = mic.capture_cards()
+    names = ", ".join(c["name"] for c in cards.values())
+    if not cards:
         return dict(name="mic", ok=False,
-                    detail="no USB audio device; plug the mic in and check `arecord -l`")
-    return dict(name="mic", ok=True, detail=", ".join(n[0].strip() for n in capture))
+                    detail="no mic found; plug it in, check `arecord -l`, then bash window-node/setup.sh")
+    for device in configured_devices():
+        if mic.pick_device(device, cards):
+            return dict(name="mic", ok=False,
+                        detail=f"{names} is plugged in, but BirdNET-Go is set to "
+                               f"'{mic.shown(device)}'; bash window-node/setup.sh points it at the mic")
+    return dict(name="mic", ok=True, detail=names)
+
+
+def check_mdns() -> dict:
+    """The wall node looks for <hostname>.local. After a name conflict avahi
+    answers to <hostname>-2.local instead, and the wall node can't connect."""
+    if not shutil.which("busctl"):
+        return dict(name="mdns", ok=True, detail="no systemd here (laptop dry run)", skipped=True)
+    want = f"{socket.gethostname()}.local"
+    rc, out = _run(["busctl", "call", "org.freedesktop.Avahi", "/",
+                    "org.freedesktop.Avahi.Server", "GetHostNameFqdn"])
+    if rc != 0:
+        return dict(name="mdns", ok=False,
+                    detail=f"avahi isn't running, so {want} won't resolve; sudo systemctl restart avahi-daemon")
+    name = out.partition(" ")[2].strip().strip('"')
+    if name != want:
+        return dict(name="mdns", ok=False,
+                    detail=f"on the network as {name}, not {want}, so the wall node can't find it; "
+                           "sudo systemctl restart avahi-daemon")
+    return dict(name="mdns", ok=True, detail=want)
 
 
 def _yaml_scalar(text: str, section_indent: int, key: str, after: str | None = None) -> str | None:
@@ -167,17 +206,63 @@ def check_detections() -> dict:
         return dict(name="detections", ok=True, detail="API up, no detections yet (be patient, or play a bird call)")
     d = data[0]
     when = d.get("timestamp") or f"{d.get('date')} {d.get('time')}"
-    age = ""
+    detail = f"last: {d.get('commonName')} {d.get('confidence')}"
     try:
         ts = datetime.fromisoformat(str(when).replace("Z", "+00:00"))
         if ts.tzinfo is None:
             ts = ts.replace(tzinfo=timezone.utc)
-        mins = int((datetime.now(timezone.utc) - ts).total_seconds() // 60)
-        age = f" ({mins} min ago)"
     except ValueError:
-        pass
-    return dict(name="detections", ok=True,
-                detail=f"last: {d.get('commonName')} {d.get('confidence')}{age}")
+        return dict(name="detections", ok=True, detail=detail)
+    mins = int((datetime.now(timezone.utc) - ts).total_seconds() // 60)
+    detail += f" ({_ago(mins)})"
+    # A USB mic can hang (kernel: usb_set_interface failed (-110)) while it
+    # still shows in /proc/asound and the container stays healthy; the only
+    # symptom is silence.
+    if mins > STALE_HOURS * 60:
+        return dict(name="detections", ok=False,
+                    detail=f"{detail}; nothing for >{STALE_HOURS}h, mic may be hung: "
+                           "`journalctl -k | grep usb`, replug it, docker compose restart birdnet-go")
+    return dict(name="detections", ok=True, detail=detail)
+
+
+def check_audio(seconds: float = 6) -> dict:
+    """Sample BirdNET-Go's live level meter. The mic can be present and the
+    container healthy while capture never started (e.g. the device was busy
+    when the container was recreated); then there are no levels, or only 0s."""
+    levels: list[int] = []
+    deadline = time.monotonic() + seconds
+    try:
+        with urllib.request.urlopen("http://localhost:8080/api/v2/streams/audio-level", timeout=4) as r:
+            while time.monotonic() < deadline:
+                line = r.readline()
+                if not line:
+                    break
+                if not line.startswith(b"data:"):
+                    continue
+                try:
+                    msg = json.loads(line[5:])
+                except ValueError:
+                    continue
+                for src in (msg.get("levels") or {}).values():
+                    levels.append(int(src.get("level") or 0))
+    except TimeoutError:
+        pass  # a stream with no events stalls the read; judged below
+    except Exception as e:  # noqa: BLE001
+        return dict(name="audio", ok=False, detail=f"level stream unavailable ({e})")
+    fix = "docker compose restart birdnet-go (replug the mic if that doesn't help)"
+    if not levels:
+        return dict(name="audio", ok=False, detail=f"BirdNET-Go reports no audio source; {fix}")
+    if max(levels) == 0:
+        return dict(name="audio", ok=False, detail=f"mic is silent (level 0 for {seconds:.0f}s); {fix}")
+    return dict(name="audio", ok=True, detail=f"capturing, level {min(levels)}-{max(levels)}")
+
+
+def _ago(mins: int) -> str:
+    if mins < 120:
+        return f"{mins} min ago"
+    if mins < 48 * 60:
+        return f"{mins // 60} h ago"
+    return f"{mins // 1440} days ago"
 
 
 def check_disk() -> dict:
@@ -190,8 +275,8 @@ def main() -> int:
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
     docker = _docker()
-    checks = [check_docker(docker), check_containers(docker), check_mic(), check_config(),
-              check_mqtt(docker), check_detections(), check_disk()]
+    checks = [check_docker(docker), check_containers(docker), check_mic(), check_mdns(), check_config(),
+              check_mqtt(docker), check_audio(), check_detections(), check_disk()]
     ok = all(c["ok"] for c in checks)
     report = dict(node="window", host=socket.gethostname(), ok=ok, checks=checks)
     if args.json:

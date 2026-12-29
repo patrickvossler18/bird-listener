@@ -39,7 +39,10 @@ REPO_DIR="$RUN_HOME/bird-listener"
 exec > >(tee -a "$LOG") 2>&1
 echo "==> bird-listener install ($(date -Is)) node=$BL_NODE user=$RUN_USER repo=$REPO_DIR"
 
-chmod 600 "$NODE_ENV" || true
+# The setup scripts run as $RUN_USER and read node.env, but cloud-init writes it
+# as root before that user exists. It holds the MQTT password: owner + group only.
+chgrp "$(id -gn "$RUN_USER")" "$NODE_ENV"
+chmod 640 "$NODE_ENV"
 
 # 1) Wait for the network: first boot can reach here before DNS is usable.
 for i in $(seq 1 30); do

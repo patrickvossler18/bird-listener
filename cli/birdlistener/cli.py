@@ -15,6 +15,10 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--version", action="version", version=f"birdlistener {__version__}")
     sub = ap.add_subparsers(dest="command", required=True)
 
+    address = "name or IP address (default: %s, or the name given to flash); user@host for another login"
+    window = dict(metavar="HOST", help="window node: " + address % "birdpi")
+    wall = dict(metavar="HOST", help="wall node: " + address % "birdwall")
+
     f = sub.add_parser("flash", help="write an SD card that installs itself on first boot")
     f.add_argument("--node", choices=["window", "wall"])
     f.add_argument("--pi", choices=["zero-2-w", "zero-w"], default="zero-2-w",
@@ -44,8 +48,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     a = sub.add_parser("art", help="build the kachō-e cutouts for your birds and sync them to the wall")
     a.add_argument("--repo", help="path to the bird-listener checkout (default: current directory)")
-    a.add_argument("--window-host")
-    a.add_argument("--wall-host")
+    a.add_argument("--window-host", **window)
+    a.add_argument("--wall-host", **wall)
     a.add_argument("--gemini-key", help="or GEMINI_API_KEY in the environment / repo .env")
     a.add_argument("--from-json", help="use a saved range list instead of asking the window node")
     a.add_argument("--bundle", help="skip generation: fetch a prebuilt bundle by name (sf-bay-area) or URL")
@@ -57,14 +61,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     d = sub.add_parser("doctor", help="health report for both nodes")
     d.add_argument("--node", choices=["window", "wall"])
-    d.add_argument("--window-host")
-    d.add_argument("--wall-host")
+    d.add_argument("--window-host", **window)
+    d.add_argument("--wall-host", **wall)
     d.add_argument("--json", action="store_true")
 
     u = sub.add_parser("update", help="pull the latest code on each node and re-run setup")
     u.add_argument("--node", choices=["window", "wall"])
-    u.add_argument("--window-host")
-    u.add_argument("--wall-host")
+    u.add_argument("--window-host", **window)
+    u.add_argument("--wall-host", **wall)
     u.add_argument("--rsync", action="store_true", help="push this checkout instead of git pull")
     u.add_argument("--repo", help="checkout to push with --rsync")
 
